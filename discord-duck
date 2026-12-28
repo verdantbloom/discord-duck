@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Duck Spotify while Discord voice is active (PipeWire/Pulse).
+Listens to Discord's playback stream level; when someone talks, Spotify drops
+to DUCK %, then fades back to its normal volume after HOLD seconds of quiet."""
+import array, math, os, re, subprocess, time
+
+DISCORD = os.environ.get("DUCK_SRC", "WEBRTC VoiceEngine")
+TARGET = os.environ.get("DUCK_DST", "Spotify")
+DUCK = float(os.environ.get("DUCK_PCT", "25"))        # % of normal volume while ducked
+THRESH = float(os.environ.get("DUCK_THRESH_DB", "-45"))  # dBFS that counts as talking
+HOLD = float(os.environ.get("DUCK_HOLD", "1.2"))       # s of quiet before restoring
+FADE = 0.4                                              # s fade back up
+
+def find(app):
+    out = subprocess.run(["pactl", "list", "sink-inputs"], capture_output=True, text=True).stdout
+    for blk in out.split("Sink Input #")[1:]:
+        if f'application.name = "{app}"' in blk:
+            vol = re.search(r"Volume:.*?(\d+)%", blk)
+            return blk.split()[0], int(vol.group(1)) if vol else 100
+    return None, None
+
+def setvol(idx, pct):
+    subprocess.run(["pactl", "set-sink-input-volume", idx, f"{int(pct)}%"],
+                   stderr=subprocess.DEVNULL)
+
+def run():
+    while True:
+        src, _ = find(DISCORD)
+        if not src:
+            time.sleep(3); continue
+        p = subprocess.Popen(["parec", f"--monitor-stream={src}", "--format=s16le",
+                              "--channels=1", "--rate=8000", "--latency-msec=50", "--raw"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        ducked, normal, last_loud, dst = False, None, 0.0, None
+        try:
+            while True:
+                buf = p.stdout.read(800)  # 50 ms
+                if not buf: break
+                a = array.array("h", buf)
+                rms = math.sqrt(sum(x*x for x in a) / max(len(a), 1)) or 1e-9
+                db = 20 * math.log10(rms / 32768)
+                now = time.time()
+                if db > THRESH:
+                    last_loud = now
+                    if not ducked:
+                        dst, normal = find(TARGET)
+                        if dst:
+                            setvol(dst, normal * DUCK / 100); ducked = True
+                elif ducked and now - last_loud > HOLD:
+                    cur = normal * DUCK / 100
+                    for i in range(1, 9):
+                        setvol(dst, cur + (normal - cur) * i / 8); time.sleep(FADE / 8)
+                    ducked = False
+        finally:
+            if ducked and dst: setvol(dst, normal)
+            p.kill()
+        time.sleep(1)  # Discord stream went away (left call) -> re-find
+
+if __name__ == "__main__":
+    run()

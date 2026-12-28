@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Discord Duck</title>
+<style>
+@page{size:letter;margin:0.5in}
+body{font-family:"DejaVu Sans",sans-serif;color:#222;font-size:10.5pt;line-height:1.3}
+h2{margin-top:12px!important}
+h1{margin:0;font-size:24pt;color:#5865F2}
+.sub{color:#555;margin:2px 0 14px}
+h2{font-size:13pt;border-bottom:2px solid #1DB954;padding-bottom:2px;margin-top:18px}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#f0f2ff}
+code{background:#f3f3f3;padding:1px 4px;border-radius:3px;font-size:10pt}
+.box{background:#f7fff9;border-left:4px solid #1DB954;padding:8px 12px}
+.flow{display:flex;gap:8px;align-items:center;font-weight:bold;margin:6px 0}
+.flow span{background:#eef;padding:6px 10px;border-radius:6px}
+</style></head><body>
+<h1>🦆 Discord Duck</h1>
+<div class="sub">Spotify turns itself down while people talk on Discord, then comes back up.</div>
+
+<div class="flow"><span>Someone talks on Discord</span>→<span>Spotify drops to 40%</span>→<span>0.5 s of quiet</span>→<span>fades back up</span></div>
+
+<h2>Using it</h2>
+<div class="box">It runs on its own every time you log in, so there's nothing to start.<br>
+To change settings, double-click the <b>Discord Duck</b> icon on the desktop.
+Move the sliders, press <b>Apply</b>. <b>Turn OFF/ON</b> pauses it. <b>Defaults</b> puts these settings back.</div>
+
+<h2>The three settings</h2>
+<table>
+<tr><th>Setting</th><th>Now</th><th>What it does</th><th>If…</th></tr>
+<tr><td>Music level while ducked</td><td>40%</td><td>How loud Spotify stays while people talk (as a share of its normal volume)</td><td>still too loud → lower it<br>can't hear music → raise it</td></tr>
+<tr><td>Trigger sensitivity</td><td>−40 dB</td><td>How loud Discord has to be to count as talking</td><td>background noise sets it off → move right (−35)<br>quiet voices miss it → move left (−45)</td></tr>
+<tr><td>Hold after talking stops</td><td>0.5 s</td><td>How long it waits in silence before turning the music back up</td><td>music pumps between words → raise to 0.8–1.0</td></tr>
+</table>
+
+<h2>Good to know</h2>
+<ul>
+<li>It only reacts to Discord <i>voice</i> (calls and voice channels), not message sounds.</li>
+<li>If you change Spotify's volume while the music is turned down, it gets put back when the fade ends. Change it between talking.</li>
+<li>Status line in the dashboard shows: service on/off, whether a Discord call is detected, Spotify's current volume.</li>
+</ul>
+
+<h2>Terminal (if needed)</h2>
+<table>
+<tr><td>Turn off</td><td><code>systemctl --user disable --now discord-duck</code></td></tr>
+<tr><td>Turn on</td><td><code>systemctl --user enable --now discord-duck</code></td></tr>
+<tr><td>Apply after editing file</td><td><code>systemctl --user restart discord-duck</code></td></tr>
+<tr><td>Settings file</td><td><code>~/.config/discord-duck.env</code></td></tr>
+<tr><td>Program / dashboard</td><td><code>~/.local/bin/discord-duck</code>, <code>~/.local/bin/discord-duck-panel</code></td></tr>
+</table>
+</body></html>

@@ -1,0 +1,12 @@
+[Unit]
+Description=Duck Spotify when Discord voice is active
+After=pipewire-pulse.service
+
+[Service]
+ExecStart=%h/.local/bin/discord-duck
+EnvironmentFile=%h/.config/discord-duck.env
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

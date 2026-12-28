@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Discord Duck dashboard: sliders for the ducking settings + on/off + live status."""
+import os, re, subprocess, tkinter as tk
+from tkinter import ttk
+
+CONF = os.path.expanduser("~/.config/discord-duck.env")
+SVC = "discord-duck"
+DEFAULTS = {"DUCK_PCT": 40, "DUCK_THRESH_DB": -40, "DUCK_HOLD": 0.5}
+
+def load():
+    v = dict(DEFAULTS)
+    try:
+        for line in open(CONF):
+            k, _, val = line.strip().partition("=")
+            if k in v: v[k] = float(val)
+    except FileNotFoundError: pass
+    return v
+
+def sh(*a): return subprocess.run(a, capture_output=True, text=True).stdout.strip()
+
+def active(): return sh("systemctl", "--user", "is-active", SVC) == "active"
+
+def streams():
+    out = sh("pactl", "list", "sink-inputs")
+    d = "WEBRTC VoiceEngine" in out
+    m = re.search(r'Volume:.*?(\d+)%[^\n]*\n(?:[^\n]*\n)*?\s*application.name = "Spotify"', out)
+    sp = None
+    for blk in out.split("Sink Input #")[1:]:
+        if 'application.name = "Spotify"' in blk:
+            sp = re.search(r"Volume:.*?(\d+)%", blk).group(1)
+    return d, sp
+
+root = tk.Tk(); root.title("Discord Duck"); root.geometry("420x390"); root.resizable(False, False)
+s = ttk.Style(); s.theme_use("clam")
+v = load()
+vars_ = {}
+
+ttk.Label(root, text="Discord Duck", font=("Sans", 16, "bold")).pack(pady=(12, 0))
+ttk.Label(root, text="Spotify turns down when people talk on Discord").pack(pady=(0, 10))
+
+def row(key, label, lo, hi, res, fmt, hint):
+    f = ttk.Frame(root); f.pack(fill="x", padx=18, pady=4)
+    var = tk.DoubleVar(value=v[key]); vars_[key] = var
+    top = ttk.Frame(f); top.pack(fill="x")
+    ttk.Label(top, text=label, font=("Sans", 10, "bold")).pack(side="left")
+    val = ttk.Label(top, text=fmt(var.get())); val.pack(side="right")
+    sc = tk.Scale(f, from_=lo, to=hi, resolution=res, orient="horizontal", variable=var,
+                  showvalue=False, command=lambda _: val.config(text=fmt(var.get())))
+    sc.pack(fill="x")
+    ttk.Label(f, text=hint, foreground="#666", font=("Sans", 8)).pack(anchor="w")
+
+row("DUCK_PCT", "Music level while ducked", 0, 100, 1, lambda x: f"{x:.0f}%", "lower = quieter music during talk")
+row("DUCK_THRESH_DB", "Trigger sensitivity", -70, -10, 1, lambda x: f"{x:.0f} dB", "left = more sensitive, right = only loud voices")
+row("DUCK_HOLD", "Hold after talking stops", 0, 5, 0.1, lambda x: f"{x:.1f} s", "raise if music pumps between words")
+
+status = ttk.Label(root, text="", font=("Sans", 9)); status.pack(pady=6)
+btns = ttk.Frame(root); btns.pack(pady=4)
+
+def save():
+    with open(CONF, "w") as fh:
+        for k, var in vars_.items():
+            x = var.get(); fh.write(f"{k}={int(x) if k != 'DUCK_HOLD' else round(x, 1)}\n")
+    subprocess.run(["systemctl", "--user", "restart", SVC]); flash("Saved & applied")
+
+def toggle():
+    subprocess.run(["systemctl", "--user", "disable" if active() else "enable", "--now", SVC])
+    refresh()
+
+def reset():
+    for k, var in vars_.items(): var.set(DEFAULTS[k])
+    root.update(); save()
+
+msg = tk.StringVar()
+def flash(t): msg.set(t); root.after(2000, lambda: msg.set(""))
+
+ttk.Button(btns, text="Apply", command=save).grid(row=0, column=0, padx=4)
+tog = ttk.Button(btns, command=toggle); tog.grid(row=0, column=1, padx=4)
+ttk.Button(btns, text="Defaults", command=reset).grid(row=0, column=2, padx=4)
+ttk.Label(root, textvariable=msg, foreground="#2a7").pack()
+
+def refresh():
+    on = active(); d, sp = streams()
+    tog.config(text="Turn OFF" if on else "Turn ON")
+    status.config(text=f"Service: {'ON' if on else 'OFF'}   |   Discord call: {'yes' if d else 'no'}   |   "
+                       f"Spotify vol: {sp + '%' if sp else '—'}",
+                  foreground="#2a7" if on else "#c33")
+    root.after(1000, refresh)
+
+refresh(); root.mainloop()
